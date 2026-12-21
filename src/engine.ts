@@ -15,6 +15,7 @@ export const slots=(s:Setup):string[]=>s.layout==='period'?s.labels:[...layouts[
 export function randomInt(n:number){if(!Number.isInteger(n)||n<1)throw Error('invalid range');const a=new Uint32Array(1);const limit=Math.floor(4294967296/n)*n;do{crypto.getRandomValues(a)}while(a[0]>=limit);return a[0]%n}
 export function shuffle<T>(items:T[]){const a=[...items];for(let i=a.length-1;i>0;i--){const j=randomInt(i+1);[a[i],a[j]]=[a[j],a[i]]}return a}
 export function deck(s:Setup,drawn:string[]){const cat=s.layout==='daily'?(['event','mind','result'] as const)[drawn.length]:null;return shuffle(cards.filter(c=>!drawn.includes(c.id)&&(!cat||c.category===cat)).map(c=>c.id))}
+export function autoDraw(s:Setup,drawn:string[]=[]){const next=[...drawn];while(next.length<slots(s).length)next.push(deck(s,next)[0]);return next}
 const dictionary:Record<string,string>={
 '서찰+모래시계':'기다리던 연락이나 통보가 예정된 시점보다 늦어질 수 있습니다.',
 '문서+꽃길':'업무 승인이나 계약 등 공식 절차가 성사되는 상징입니다.',
