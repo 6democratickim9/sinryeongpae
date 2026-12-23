@@ -1,0 +1,3 @@
+export type Post={id:string;kind:string;nickname:string;title:string;body:string;created_at:string;updated_at:string};
+export const BOARD_URL=(import.meta.env.VITE_BOARD_API_URL||'').replace(/\/$/,'');
+export async function boardRequest(path:string,method='GET',data?:unknown){if(!BOARD_URL)throw Error('게시판 서버 연결을 준비 중입니다. 개인 노트는 계속 사용할 수 있습니다.');const controller=new AbortController();const timer=setTimeout(()=>controller.abort(),15000);try{const response=await fetch(BOARD_URL+path,{method,headers:{'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined,signal:controller.signal});const result=await response.json();if(!response.ok)throw Error(result.error||'요청을 처리하지 못했습니다.');return result}finally{clearTimeout(timer)}}

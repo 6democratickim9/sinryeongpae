@@ -1,0 +1,8 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "reading-notes-board",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "vars": {"ALLOWED_ORIGIN": "https://6democratickim9.github.io"},
+  "d1_databases": [{"binding": "DB", "database_name": "reading-notes-board", "database_id": "REPLACE_WITH_D1_DATABASE_ID", "migrations_dir": "migrations"}]
+}
