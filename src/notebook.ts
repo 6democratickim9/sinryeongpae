@@ -23,3 +23,11 @@ export function loadNotes():Note[]{return [...ownNotes(),...loadRecords().map(r=
 export function saveNote(note:Note){validateNotes([note]);if(note.id.startsWith('legacy:')){const records=loadRecords();const id=note.id.slice(7);if(!records.some(r=>r.id===id))throw Error('원본 기록을 찾지 못했습니다.');saveRecords(records.map(r=>r.id===id?{...r,reading:{...r.reading,summary:note.interpretation},actual:note.actual,memo:note.memo}:r));return}const old=ownNotes();localStorage.setItem(KEY,JSON.stringify([note,...old.filter(n=>n.id!==note.id)]))}
 export function importNotes(raw:string){const data=JSON.parse(raw);if(data.version!==1)throw Error('지원하지 않는 노트 파일입니다.');const incoming=validateNotes(data.notes);const old=ownNotes();const ids=new Set(old.map(n=>n.id));for(const n of incoming){const id=n.id.startsWith('legacy:')?'import:'+n.id:n.id;if(!ids.has(id)){old.push({...n,id});ids.add(id)}}localStorage.setItem(KEY,JSON.stringify(old))}
 export function publicNoteText(note:Note){return [`질문: ${note.question}`,`카드: ${note.cards.map(c=>c.name+(c.reversed?' (역방향)':'')).join(', ')}`,`해석: ${note.interpretation}`].join('\n\n')}
+
+// Only the live reading may append; reload/new draws discard its in-memory id.
+export function appendSavedNote(id:string,expected:NoteCard[],reversals=false):Note{
+ const current=ownNotes().find(n=>n.id===id);
+ if(!current||current.cards.map(c=>c.id).join()!==expected.map(c=>c.id).join())throw Error('리딩이 변경되었습니다. 노트를 다시 확인해 주세요.');
+ const next={...current,cards:[...current.cards,...drawCards(current.kind,1,current.cards,reversals)]};
+ saveNote(next);return next;
+}
