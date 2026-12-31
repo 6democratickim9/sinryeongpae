@@ -3,6 +3,7 @@ const modes={'기본 배열':['사건패','기운패','결과패'],'심리 배�
 const esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const card=n=>cards[Number(n)-1],list=(a,f)=>a.map(f).join('')
 const opts=a=>list(a,x=>'<option>'+x+'</option>')
+let slotDraft=[],pendingRandom=null
 let page='home',reading=null,deck=[],filter='전체',timer,logs=[]
 try{logs=JSON.parse(localStorage.getItem(key)||'[]')}catch{}
 function toast(s){clearTimeout(timer);$('output').textContent=s;timer=setTimeout(()=>$('output').textContent='',2600)}
@@ -15,36 +16,54 @@ function go(next){
  page=next;document.body.className=page;document.querySelectorAll('nav button').forEach((b,i)=>b.classList.toggle('active',i===['home','book','log'].indexOf(page)));window.scrollTo(0,0)
  if(page==='book')book();else if(page==='log')historyView();else if(reading)render();else home()
 }
-function reset(){reading=null;go('home')}
+function reset(){reading=null;slotDraft=[];pendingRandom=null;go('home')}
 function home(){
  main.innerHTML=`<div class="intro"><div class="kicker">한국의 그림 오라클 · 54패</div><h1>오늘, 무엇이<br> 궁금하신가요?</h1><p>마음에 담아둔 질문을 떠올리고 패를 골라보세요.</p>
  <form id="start"><label class="field" for="question">질문 <small>· 선택</small></label><input id="question" maxlength="180" placeholder="이번 주에 어떤 소식이 찾아올까요?" autocomplete="off">
  <div class="quick"><div class="field">랜덤 뽑기 <small>· 전체 54장</small></div>
- <div class="row"><button type="button" onclick="randomDraw(1)">랜덤 한 장</button><button type="button" onclick="randomDraw(0)">장수도 랜덤</button></div>
+ <div class="row"><button type="button" onclick="planRandom(1)">랜덤 한 장</button><button type="button" onclick="planRandom(0)">장수도 랜덤</button></div>
  <div class="row"><label for="count">장수</label><input form="countForm" type="number" id="count" inputmode="numeric" min="1" max="54" step="1" required value="3" aria-label="뽑을 장수, 1~54장"><button type="submit" form="countForm">입력한 만큼 뽑기</button></div></div>
  <label class="field" for="mode">배열 선택</label><select id="mode" onchange="modeChange()">${list(Object.entries(modes),([m,s])=>'<option value="'+m+'">'+m+'　·　'+s.map(v=>v.replace('패','')).join(' · ')+'</option>')}</select><div id="single" hidden><label class="field" for="group">패 묶음</label><select id="group">${opts(['전체',...groups,'기운패'])}</select></div>
- <label class="check"><input type="checkbox" id="extra" checked>배열 뽑기에서 자리별 보조패 허용</label>
- <button class="primary"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="10" y="4" width="11" height="16" rx="2"/><path d="M8 5 3 7q-1 0-1 2l4 12 5-1M15.5 9l2 3-2 3-2-3z"/></svg><span id="cta">세 장 뽑기</span></button></form><form id="countForm" onsubmit="event.preventDefault();randomDraw(-1)"></form></div>
+ <div id="slotSetup"></div><label class="check"><input type="checkbox" id="extra" checked>배열 뽑기에서 자리별 보조패 허용</label>
+ <button class="primary"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4"><rect x="10" y="4" width="11" height="16" rx="2"/><path d="M8 5 3 7q-1 0-1 2l4 12 5-1M15.5 9l2 3-2 3-2-3z"/></svg><span id="cta">세 장 뽑기</span></button></form><form id="countForm" onsubmit="event.preventDefault();planRandom(-1)"></form></div>
  <div class="fan" aria-hidden="true"><img src="web/46.webp" alt=""><img src="web/47.webp" alt=""><img src="web/29.webp" alt=""></div>`
- $('#start').onsubmit=e=>{e.preventDefault();let mode=$('#mode').value;reading={id:Date.now(),q:$('#question').value.trim(),mode,slots:mode==='한 장 뽑기'?[$('#group').value]:[...modes[mode]],extra:$('#extra').checked,ids:[],note:''};prepare();render();window.scrollTo(0,0)}
+ $('#start').onsubmit=e=>{e.preventDefault();let mode=$('#mode').value;reading={id:Date.now(),q:$('#question').value.trim(),mode,slots:mode==='한 장 뽑기'?[$('#group').value]:[...modes[mode]],extra:$('#extra').checked,ids:[],note:'',slotMeanings:[...slotDraft],assistMeanings:[]};prepare();render();window.scrollTo(0,0)}
+ renderSlotSetup(modes['기본 배열'])
 }
-function randomDraw(choice){
- const n=choice===-1?Number($('#count').value):choice===0?Math.floor(Math.random()*54)+1:1
+function randomDraw(choice,preset){
+ const n=preset?.n??(choice===-1?Number($('#count').value):choice===0?Math.floor(Math.random()*54)+1:1)
  if(!Number.isInteger(n)||n<1||n>54){toast('1~54 사이의 정수를 입력하세요.');return}
  const ids=pool('전체',[])
  for(let i=0;i<n;i++){const j=i+Math.floor(Math.random()*(54-i));[ids[i],ids[j]]=[ids[j],ids[i]]}
  deck=[]
- reading={id:Date.now(),q:$('#question').value.trim(),mode:(choice===0?'장수도 랜덤':'랜덤 뽑기')+' · '+n+'장',slots:ids.slice(0,n).map((id,i)=>(i+1)+' · '+card(id).group),ids:ids.slice(0,n),extra:true,note:'',random:true}
+ reading={id:Date.now(),q:preset?.q??$('#question').value.trim(),slotMeanings:preset?.meanings||[],assistMeanings:[],mode:(choice===0?'장수도 랜덤':'랜덤 뽑기')+' · '+n+'장',slots:ids.slice(0,n).map((id,i)=>(i+1)+' · '+card(id).group),ids:ids.slice(0,n),extra:true,note:'',random:true}
  render();window.scrollTo(0,0)
 }
-function modeChange(){let m=$('#mode').value;$('#single').hidden=m!=='한 장 뽑기';$('#cta').textContent=modes[m].length===1?'한 장 뽑기':'세 장 뽑기'}
+function renderSlotSetup(slots){
+ $('#slotSetup').innerHTML='<details class="meaning-setup" open><summary>자리별 의미 · 선택 입력</summary><small>비워 두면 기본 자리 뜻을 사용합니다. 입력한 의미는 해석 프롬프트에도 포함됩니다.</small>'+slots.map((label,i)=>`<label>${i+1}번 · ${esc(label)}<input maxlength="180" aria-label="${i+1}번 자리 의미" value="${esc(slotDraft[i]||'')}" placeholder="예: 현재 상황, 상대의 행동, 조언" oninput="slotDraft[${i}]=this.value"></label>`).join('')+'</details>'
+}
+function planRandom(choice){
+ const n=choice===-1?Number($('#count').value):choice===0?Math.floor(Math.random()*54)+1:1
+ if(!Number.isInteger(n)||n<1||n>54){toast('1~54 사이의 정수를 입력하세요.');return}
+ pendingRandom={choice,n,q:$('#question').value.trim()};slotDraft=[]
+ main.innerHTML=`<div class="center"><h2>${n}장 자리 의미 정하기</h2><p>아직 카드를 뽑지 않았습니다. 각 자리에 살펴볼 내용을 적거나 비워 두세요.</p><div id="slotSetup"></div><div class="actions"><button class="outline" onclick="reset()">취소</button><button class="primary" onclick="finishRandom()">${n}장 뽑기</button></div></div>`
+ renderSlotSetup(Array(n).fill('전체'));window.scrollTo(0,0)
+}
+function finishRandom(){if(!pendingRandom)return;const p=pendingRandom;pendingRandom=null;randomDraw(p.choice,{...p,meanings:[...slotDraft]})}
+function updateMeaning(type,i,value){
+ reading[type]??=[];reading[type][i]=value
+ const prompt=$('#promptText');if(prompt&&reading.ids.length>=reading.slots.length)prompt.value=makePrompt(reading)
+ const status=$('#copyStatus');if(status)status.textContent='의미를 변경했습니다. 프롬프트를 다시 복사하고 기록을 저장해 주세요.'
+}
+function meaningInput(type,i,label){return `<label class="card-meaning">${label}<input maxlength="180" aria-label="${label}" value="${esc(reading[type]?.[i]||'')}" placeholder="의미나 추가 질문 · 선택" oninput="updateMeaning('${type}',${i},this.value)"></label>`}
+function modeChange(){let m=$('#mode').value;$('#single').hidden=m!=='한 장 뽑기';$('#cta').textContent=modes[m].length===1?'한 장 뽑기':'세 장 뽑기';renderSlotSetup(modes[m])}
 function pool(slot,ids){return cards.filter(c=>!ids.includes(c.number)&&(slot==='기운패'?+c.number>=37:!groups.includes(slot)||c.group===slot)).map(c=>c.number)}
 function prepare(){let r=reading;deck=pool(r.slots[r.target??r.ids.length],r.ids);for(let i=deck.length-1;i;i--){let j=Math.floor(Math.random()*(i+1));[deck[i],deck[j]]=[deck[j],deck[i]]}}
 function appendCard(id){
  const r=reading
  if(!id||r.ids.includes(id))return
  const extra=r.target!=null
- if(extra){r.targets.push(r.target);delete r.target}
+ if(extra){r.assistMeanings??=[];r.assistMeanings.push(r.assistDrafts?.[r.target]||'');if(r.assistDrafts)r.assistDrafts[r.target]='';r.targets.push(r.target);delete r.target}
  r.ids.push(id);deck=[]
  if(r.ids.length<r.slots.length)prepare()
  render()
@@ -66,14 +85,14 @@ function slotView(s,i){
  let body=r.ids[i]?tile(card(r.ids[i])):'<div style="aspect-ratio:2/3;border:1px dashed #a6a293;border-radius:6%"></div>'
  let count=0
  r.targets.forEach((t,j)=>{
-  if(t===i)body+='<p class="serif" id="assist-'+j+'">보조패 '+(++count)+'</p>'+tile(card(r.ids[n+j]))
+  if(t===i)body+='<p class="serif" id="assist-'+j+'">보조패 '+(++count)+'</p>'+tile(card(r.ids[n+j]))+meaningInput('assistMeanings',j,(i+1)+'번 자리 보조패 '+count+' 의미')
  })
  if(r.ids.length>=n&&!deck.length&&(r.extra||r.random)){
   const left=pool(r.random?'전체':s,r.ids).length
-  if(left)body+='<p><button class="pill" onclick="assist('+i+')">+ 보조패</button></p>'
+  if(left)body+=meaningInput('assistDrafts',i,(i+1)+'번 자리 다음 보조패 의미')+'<p><button class="pill" onclick="assist('+i+')">+ 보조패</button></p>'
   else if(!r.random)body+='<p><small>남은 패 없음</small></p>'
  }
- return '<div><p class="serif">'+s+'</p>'+body+'</div>'
+ return '<div><p class="serif">'+esc(s)+'</p>'+meaningInput('slotMeanings',i,(i+1)+'번 자리 의미')+body+'</div>'
 }
 function makePrompt(r){
  const desc=n=>{
@@ -81,8 +100,8 @@ function makePrompt(r){
   return [n+' '+c.name+' ('+c.group+')',c.keyword,c.guide.split('“')[0].trim().replace(/\n+/g,' ')].join(' · ')
  }
  const lines=r.slots.map((slot,i)=>{
-  let block=[(i+1)+'번 자리'+(r.random?'':' ('+slot+')')+' — 본패 '+desc(r.ids[i])]
-  r.targets.forEach((t,j)=>{if(t===i)block.push('  ↳ '+(i+1)+'번의 보조패 '+block.length+' — '+desc(r.ids[r.slots.length+j]))})
+  let block=[(i+1)+'번 자리'+(r.random?'':' ('+slot+')')+(r.slotMeanings?.[i]?' / 직접 정한 의미 '+JSON.stringify(r.slotMeanings[i]):'')+' — 본패 '+desc(r.ids[i])]
+  r.targets.forEach((t,j)=>{if(t===i)block.push('  ↳ '+(i+1)+'번의 보조패 '+block.length+' — '+desc(r.ids[r.slots.length+j])+(r.assistMeanings?.[j]?' / 보조패 의미 '+JSON.stringify(r.assistMeanings[j]):''))})
   return block.join('\n')
  })
  return `당신은 한국 창작 오라클 ‘신령패’ 54장 덱의 리더입니다. 아래 실제로 뽑은 패와 동봉한 해설만 근거로 한국어 존댓말로 읽어 주세요. 질문에 담긴 사용자 추측은 확인된 사실과 구분하세요.
@@ -113,7 +132,7 @@ function copyPanel(){
  return `<section class="promptBox"><button class="primary" onclick="copyReading()">해석 프롬프트 복사</button>
  <div id="copyStatus" role="status"></div>
  <p>복사한 뒤 <a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 새 대화</a>의 입력창에 붙여넣고 전송하세요.</p>
- <small>휴대폰은 입력창을 길게 눌러 ‘붙여넣기’, PC는 Ctrl+V, Mac은 ⌘V를 누르세요. 메모는 제외됩니다.</small>
+ <small>휴대폰은 입력창을 길게 눌러 ‘붙여넣기’, PC는 Ctrl+V, Mac은 ⌘V를 누르세요. 자리·보조패 의미는 포함하고 개인 메모는 제외합니다.</small>
  <details id="promptDetails"><summary>전송할 내용 확인 · 직접 복사</summary>
  <textarea aria-label="해석 프롬프트" id="promptText" rows="8" readonly onclick="this.select()">${esc(makePrompt(reading))}</textarea></details></section>`
 }

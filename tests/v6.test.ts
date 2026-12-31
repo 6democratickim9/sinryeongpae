@@ -11,10 +11,10 @@ function run(code:string){
  const context={document,window:{scrollTo(){}},localStorage:{getItem:(k:string)=>memory.get(k),setItem:(k:string,v:string)=>memory.set(k,v)},assert,structuredClone,setTimeout:()=>0,clearTimeout(){},navigator:{clipboard:{writeText:async()=>{throw Error('denied')}}}};
  return vm.runInNewContext(source+'\n;\n'+code,context);
 }
-test('v6 assets exactly match all 62 original ZIP site files',()=>{
+test('v6 assets exactly match 60 unchanged original ZIP site files',()=>{
  const hashes=JSON.parse(readFileSync(new URL('tests/v6-assets.json',root),'utf8'));
  assert.equal(Object.keys(hashes).length,62);
- for(const [path,hash] of Object.entries(hashes))assert.equal(createHash('sha256').update(readFileSync(new URL(path,root))).digest('hex'),hash,path);
+ for(const [path,hash] of Object.entries(hashes).filter(([p])=>!['public/app.js','public/style.css'].includes(p)))assert.equal(createHash('sha256').update(readFileSync(new URL(path,root))).digest('hex'),hash,path);
 });
 test('v6 every layout and group draws valid unique cards and supports repeated assists',()=>run(`
  for(const mode of Object.keys(modes)){
@@ -48,4 +48,14 @@ test('v6 old single-assist records retain their target and manual copy works whe
  $('#promptText').value=makePrompt(reading);await copyReading();
  assert.equal($('#promptDetails').open,true);assert($('#copyStatus').textContent.includes('자동 복사가 차단'));
  })()
+`));
+
+test('position and repeated assist meanings stay attached through save and prompt edits',()=>run(`
+ $('#count').value='3';planRandom(-1);assert.equal(reading,null);slotDraft=['현재','상대','조언'];finishRandom();
+ assert.equal(reading.slotMeanings.join(),'현재,상대,조언');
+ updateMeaning('assistDrafts',1,'상대 행동');assist(1);updateMeaning('assistDrafts',0,'현재 원인');assist(0);
+ assert.equal(reading.targets.join(),'1,0');assert.equal(reading.assistMeanings.join(),'상대 행동,현재 원인');
+ updateMeaning('assistMeanings',0,'수정한 행동');assert(makePrompt(reading).includes('수정한 행동'));
+ updateMeaning('slotMeanings',0,'<img src=x>');render();assert(main.innerHTML.includes('&lt;img src=x&gt;'));
+ save();reading=structuredClone(logs[0]);render();assert.equal(reading.slotMeanings[0],'<img src=x>');assert.equal(reading.assistMeanings[1],'현재 원인');
 `));

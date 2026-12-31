@@ -86,3 +86,5 @@ dialog{padding:0 20px 20px}.primary,.outline{font-size:16px;padding:12px}.spread
 .promptBox{max-width:540px;margin:26px auto;padding:20px 0;border-block:1px solid #34584f40;text-align:left}
 .promptBox button{width:100%}.promptBox p{margin:12px 0 5px}.promptBox a,.promptBox summary{color:#89412e;text-underline-offset:3px}.promptBox summary{cursor:pointer;margin:10px 0;font-size:14px}
 #copyStatus:not(:empty){margin-top:9px;color:#205747;font-weight:600}
+
+.meaning-setup{max-width:540px;margin:20px auto;text-align:left}.meaning-setup label,.card-meaning{display:block;margin:12px 0;font-size:14px;line-height:1.5}.meaning-setup input,.card-meaning input{display:block;width:100%;box-sizing:border-box;margin-top:6px;min-width:0}.card-meaning{text-align:left;overflow-wrap:anywhere}
