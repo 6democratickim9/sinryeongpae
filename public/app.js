@@ -63,21 +63,35 @@ function appendCard(id){
  const r=reading
  if(!id||r.ids.includes(id))return
  const extra=r.target!=null
- if(extra){r.assistMeanings??=[];r.assistMeanings.push(r.assistDrafts?.[r.target]||'');if(r.assistDrafts)r.assistDrafts[r.target]='';r.targets.push(r.target);delete r.target}
+ if(extra){r.assistMeanings??=[];r.assistMeanings.push(r.assistQueue?.shift()??r.assistDrafts?.[r.target]??'');r.targets.push(r.target);if(!r.assistQueue?.length){if(r.assistDrafts)r.assistDrafts[r.target]='';if(r.batchDrafts)r.batchDrafts[r.target]=[];delete r.target;delete r.assistQueue}}
  r.ids.push(id);deck=[]
- if(r.ids.length<r.slots.length)prepare()
+ if(r.ids.length<r.slots.length||r.target!=null)prepare()
  render()
  if(extra)document.querySelector('#assist-'+(r.targets.length-1))?.scrollIntoView?.({block:'center'})
  else window.scrollTo(0,0)
 }
 function pick(j){if(deck[j])appendCard(deck[j])}
+function assistCount(i){return reading.assistCounts?.[i]??1}
+function setAssistCount(i,value){
+ reading.assistCounts??=[];reading.assistCounts[i]=Number(value);render()
+}
+function setBatchMeaning(i,j,value){reading.batchDrafts??=[];reading.batchDrafts[i]??=[];reading.batchDrafts[i][j]=value}
+function assistControls(i,left){
+ const count=assistCount(i)
+ let html=`<label class="card-meaning">보조패 장수 · 남은 ${left}장<input type="number" min="1" max="${left}" step="1" aria-label="${i+1}번 자리 보조패 장수" value="${esc(count)}" onchange="setAssistCount(${i},this.value)"></label>`
+ const shown=Number.isInteger(count)&&count>0?Math.min(count,left):0
+ for(let j=0;j<shown;j++)html+=j===0?meaningInput('assistDrafts',i,(i+1)+'번 자리 다음 보조패 1 의미'):`<label class="card-meaning">${i+1}번 자리 다음 보조패 ${j+1} 의미<input maxlength="180" aria-label="${i+1}번 자리 다음 보조패 ${j+1} 의미" value="${esc(reading.batchDrafts?.[i]?.[j]||'')}" placeholder="의미나 추가 질문 · 선택" oninput="setBatchMeaning(${i},${j},this.value)"></label>`
+ return html+`<p><button class="pill" onclick="assist(${i})">+ 보조패 ${Number.isInteger(count)&&count>0?count:''}장 뽑기</button></p>`
+}
+function cancelAssist(){delete reading.target;delete reading.assistQueue;deck=[];render()}
 function assist(i){
  const r=reading
  if(r.target!=null||r.ids.length<r.slots.length||!r.slots[i]||!(r.random||r.extra))return
- const left=pool(r.random?'전체':r.slots[i],r.ids)
- if(!left.length)return
+ const left=pool(r.random?'전체':r.slots[i],r.ids),count=assistCount(i)
+ if(!Number.isInteger(count)||count<1||count>left.length){toast('보조패 장수는 1~'+left.length+' 사이의 정수로 입력하세요.');return}
+ r.assistQueue=Array.from({length:count},(_,j)=>j===0?r.assistDrafts?.[i]||'':r.batchDrafts?.[i]?.[j]||'')
  r.target=i
- if(r.random){appendCard(left[Math.floor(Math.random()*left.length)]);return}
+ if(r.random){while(r.target!=null){const remaining=pool('전체',r.ids);appendCard(remaining[Math.floor(Math.random()*remaining.length)])}return}
  prepare();render();window.scrollTo(0,0)
 }
 function slotView(s,i){
@@ -89,7 +103,7 @@ function slotView(s,i){
  })
  if(r.ids.length>=n&&!deck.length&&(r.extra||r.random)){
   const left=pool(r.random?'전체':s,r.ids).length
-  if(left)body+=meaningInput('assistDrafts',i,(i+1)+'번 자리 다음 보조패 의미')+'<p><button class="pill" onclick="assist('+i+')">+ 보조패</button></p>'
+  if(left)body+=assistControls(i,left)
   else if(!r.random)body+='<p><small>남은 패 없음</small></p>'
  }
  return '<div><p class="serif">'+esc(s)+'</p>'+meaningInput('slotMeanings',i,(i+1)+'번 자리 의미')+body+'</div>'
@@ -157,8 +171,8 @@ function render(){
  document.body.className='reading'
  let r=reading,done=r.ids.length>=r.slots.length,more=done&&deck.length>0,idx=r.target??r.ids.length
  main.innerHTML=`<div class="center"><div class="kicker">${r.mode}</div><h2>${esc(r.q)||'오늘의 신령패'}</h2>
- ${deck.length?`<p>${more?r.slots[idx]+' 자리의 보조패':(idx+1)+'번째 · '+r.slots[idx]} 한 장을 골라주세요.</p><div class="choices">${list(deck,(_,j)=>'<button class="back" aria-label="'+(j+1)+'번째 패" onclick="pick('+j+')"></button>')}</div><button class="pill" onclick="prepare();render()">다시 섞기</button> ${more?'<button class="pill" onclick="delete reading.target;deck=[];render()">보조패 취소</button>':''}`:'<p>그림을 누르면 해설과 조합 예시가 열립니다.</p>'}
- ${r.random&&r.target==null?(r.ids.length===cards.length?'<p>54장을 모두 뽑아 남은 보조패가 없습니다.</p>':'<p class="muted">각 자리의 + 보조패를 누를 때마다 한 장씩 뽑습니다.</p>'):''}
+ ${deck.length?`<p>${more?r.slots[idx]+' 자리의 보조패 (남은 '+(r.assistQueue?.length||1)+'장)' :(idx+1)+'번째 · '+r.slots[idx]} 한 장을 골라주세요.</p><div class="choices">${list(deck,(_,j)=>'<button class="back" aria-label="'+(j+1)+'번째 패" onclick="pick('+j+')"></button>')}</div><button class="pill" onclick="prepare();render()">다시 섞기</button> ${more?'<button class="pill" onclick="cancelAssist()">남은 보조패 취소</button><small>이미 고른 보조패는 유지됩니다.</small>':''}`:'<p>그림을 누르면 해설과 조합 예시가 열립니다.</p>'}
+ ${r.random&&r.target==null?(r.ids.length===cards.length?'<p>54장을 모두 뽑아 남은 보조패가 없습니다.</p>':'<p class="muted">각 자리에서 장수와 의미를 정한 뒤 보조패를 뽑으세요.</p>'):''}
  <div class="${r.random?'randomGrid':'spread'}">${list(r.slots,slotView)}</div>
  ${done&&!more?`${copyPanel()}<div style="max-width:540px;margin:auto"><textarea rows="3" aria-label="리딩 메모" placeholder="나의 해석과 나중에 확인한 일을 적어보세요." oninput="reading.note=this.value">${esc(r.note)}</textarea><small>저장한 기록은 이 브라우저에만 남습니다.</small></div>`:''}
  <div class="actions">${more?'':'<button class="outline" onclick="reset()">새로 시작</button>'}${done&&!more?'<button class="primary" onclick="save()">기록 저장</button>':''}</div></div>`

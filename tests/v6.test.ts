@@ -59,3 +59,18 @@ test('position and repeated assist meanings stay attached through save and promp
  updateMeaning('slotMeanings',0,'<img src=x>');render();assert(main.innerHTML.includes('&lt;img src=x&gt;'));
  save();reading=structuredClone(logs[0]);render();assert.equal(reading.slotMeanings[0],'<img src=x>');assert.equal(reading.assistMeanings[1],'현재 원인');
 `));
+
+test('batch random assists preserve per-card meanings, order and remaining-deck bounds',()=>run(`
+ randomDraw(1);setAssistCount(0,'3');updateMeaning('assistDrafts',0,'첫 이유');setBatchMeaning(0,1,'두 번째');setBatchMeaning(0,2,'세 번째');assist(0);
+ assert.equal(reading.ids.length,4);assert.equal(new Set(reading.ids).size,4);assert.equal(reading.targets.join(),'0,0,0');assert.equal(reading.assistMeanings.join(),'첫 이유,두 번째,세 번째');assert.equal(reading.target,undefined);
+ save();reading=structuredClone(logs[0]);render();assert(makePrompt(reading).includes('1번의 보조패 3'));assert(makePrompt(reading).includes('세 번째'));
+ for(const value of ['0','51','1.5','bad']){setAssistCount(0,value);assist(0);assert.equal(reading.ids.length,4)}
+ setAssistCount(0,'50');assist(0);assert.equal(reading.ids.length,54);assert.equal(new Set(reading.ids).size,54);
+`));
+test('manual batch assists stay in the chosen group and cancellation keeps selected cards only',()=>run(`
+ reset();$('#mode').value='사건패만';$('#extra').checked=true;$('#start').onsubmit({preventDefault(){}});pick(0);
+ setAssistCount(0,'3');updateMeaning('assistDrafts',0,'첫 번째');setBatchMeaning(0,1,'두 번째');assist(0);pick(0);
+ assert.equal(reading.ids.length,2);assert.equal(reading.assistQueue.length,2);assert.equal(reading.assistMeanings[0],'첫 번째');
+ cancelAssist();assert.equal(reading.target,undefined);assert.equal(reading.ids.length,2);assert.equal(deck.length,0);
+ setAssistCount(0,'2');assist(0);pick(0);pick(0);assert.equal(reading.target,undefined);assert.equal(reading.ids.length,4);assert(reading.ids.every(n=>card(n).group==='사건패'));assert.equal(new Set(reading.ids).size,4);
+`));
